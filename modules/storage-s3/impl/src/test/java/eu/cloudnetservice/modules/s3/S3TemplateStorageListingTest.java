@@ -53,7 +53,10 @@ class S3TemplateStorageListingTest {
     .storage("s3")
     .build();
 
+  private static final int DELETE_BATCH_LIMIT = 1000;
+
   private static final AtomicInteger LIST_REQUESTS = new AtomicInteger();
+  private static final AtomicInteger DELETED_KEYS = new AtomicInteger();
 
   private static HttpServer server;
   private static S3TemplateStorage storage;
@@ -97,8 +100,30 @@ class S3TemplateStorageListingTest {
     Assertions.assertEquals(2, LIST_REQUESTS.get());
   }
 
+  @Test
+  void testDeleteSplitsRequestsAtTheS3KeyLimit() {
+    DELETED_KEYS.set(0);
+
+    Assertions.assertTrue(storage.delete(TEMPLATE));
+    Assertions.assertEquals(FIRST_PAGE_SIZE + SECOND_PAGE_SIZE, DELETED_KEYS.get());
+  }
+
   private static void handle(HttpExchange exchange) throws IOException {
     try (exchange) {
+      if (exchange.getRequestMethod().equals("POST")) {
+        // multi object delete: like the real s3, refuse more than 1000 keys per request
+        var keys = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8).split("<Key>").length - 1;
+        DELETED_KEYS.addAndGet(keys);
+        if (keys > DELETE_BATCH_LIMIT) {
+          exchange.sendResponseHeaders(400, -1);
+          return;
+        }
+        var empty = "<DeleteResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"/>".getBytes(StandardCharsets.UTF_8);
+        exchange.sendResponseHeaders(200, empty.length);
+        exchange.getResponseBody().write(empty);
+        return;
+      }
+
       if (!exchange.getRequestMethod().equals("GET")) {
         // the bucket check on startup
         exchange.sendResponseHeaders(200, -1);

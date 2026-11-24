@@ -71,6 +71,7 @@ import software.amazon.awssdk.services.s3.model.S3Object;
 public class S3TemplateStorage implements TemplateStorage {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(S3TemplateStorage.class);
+  private static final int DELETE_BATCH_SIZE = 1000;
 
   private final S3Client client;
   private final S3TemplateStorageModule module;
@@ -225,12 +226,15 @@ public class S3TemplateStorage implements TemplateStorage {
       object -> toDelete.add(ObjectIdentifier.builder().key(object.key()).build()));
 
     try {
-      // build the delete request
-      var deleteRequest = DeleteObjectsRequest.builder()
-        .bucket(this.config().bucket())
-        .delete(Delete.builder().quiet(true).objects(toDelete).build())
-        .build();
-      this.client.deleteObjects(deleteRequest);
+      // s3 accepts at most 1000 keys per delete request
+      var keys = new ArrayList<>(toDelete);
+      for (var from = 0; from < keys.size(); from += DELETE_BATCH_SIZE) {
+        var batch = keys.subList(from, Math.min(from + DELETE_BATCH_SIZE, keys.size()));
+        this.client.deleteObjects(DeleteObjectsRequest.builder()
+          .bucket(this.config().bucket())
+          .delete(Delete.builder().quiet(true).objects(batch).build())
+          .build());
+      }
       // success
       return true;
     } catch (Exception exception) {
