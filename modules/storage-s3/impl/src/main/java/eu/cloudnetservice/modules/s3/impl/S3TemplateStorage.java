@@ -583,8 +583,9 @@ public class S3TemplateStorage implements TemplateStorage {
       }
 
       // check if there is a need to continue
-      if (response.isTruncated() && response.continuationToken() != null) {
-        return this.listAllObjects(prefix, response.continuationToken(), handler);
+      // continuationToken() only echoes the request token, the next page needs nextContinuationToken()
+      if (response.isTruncated() && response.nextContinuationToken() != null) {
+        return this.listAllObjects(prefix, response.nextContinuationToken(), handler);
       } else {
         // no need to continue - success!
         return true;
