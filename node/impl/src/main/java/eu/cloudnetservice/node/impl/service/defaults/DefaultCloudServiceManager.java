@@ -75,6 +75,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.NonNull;
@@ -400,17 +401,36 @@ public class DefaultCloudServiceManager implements InternalCloudServiceManager {
 
   @Override
   public void startAllCloudServices() {
-    this.localCloudServices().forEach(SpecificCloudServiceProvider::start);
+    this.forEachLocalService("start", SpecificCloudServiceProvider::start);
   }
 
   @Override
   public void stopAllCloudServices() {
-    this.localCloudServices().forEach(SpecificCloudServiceProvider::stop);
+    this.forEachLocalService("stop", SpecificCloudServiceProvider::stop);
   }
 
   @Override
   public void deleteAllCloudServices() {
-    this.localCloudServices().forEach(SpecificCloudServiceProvider::delete);
+    this.forEachLocalService("delete", SpecificCloudServiceProvider::delete);
+  }
+
+  /**
+   * Applies the given action to each local service. A failure of one service is logged and does not prevent the
+   * action from being applied to the services after it (this matters most on shutdown, where one broken service must
+   * not leave the others running).
+   *
+   * @param actionName the name of the action, for logging only.
+   * @param action     the action to apply to each local service.
+   * @throws NullPointerException if the given action name or action is null.
+   */
+  private void forEachLocalService(@NonNull String actionName, @NonNull Consumer<CloudService> action) {
+    for (var service : this.localCloudServices()) {
+      try {
+        action.accept(service);
+      } catch (Exception exception) {
+        LOGGER.error("Unable to {} service {}", actionName, service.serviceId().name(), exception);
+      }
+    }
   }
 
   @Override
