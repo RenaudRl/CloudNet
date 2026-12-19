@@ -78,3 +78,6 @@ atlassian-ide-plugin.xml
 # CloudNet
 /temp/
 /.launchermeta/
+
+# IDE build output
+bin/
